@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Rubik Cube – kyriakos</title>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      padding: 10px;
+      border-radius: 10px;
+      z-index: 10;
+    }
+    button { margin: 4px; }
+  </style>
+</head>
+
+<body>
+
+<div id="hud">
+  <b>Rubik Controls</b><br>
+  Mouse: click & drag σε πλευρά<br>
+  Keys: U D L R F B (Shift = αντίστροφα)<br>
+  <button onclick="document.querySelector('#rubikRoot').components['rubik-cube'].scramble(20)">
+    Scramble
+  </button>
+  <button onclick="document.querySelector('#rubikRoot').components['rubik-cube'].reset()">
+    Reset
+  </button>
+</div>
+
+<a-scene stats background="color: #0b1020">
+
+  <!-- ΦΩΤΑ -->
+  <a-entity light="type: ambient; intensity: 0.5"></a-entity>
+  <a-entity light="type: directional; intensity: 0.9" position="3 6 2"></a-entity>
+
+  <!-- ΟΥΡΑΝΙΟΣ ΘΟΛΟΣ -->
+  <a-sky color="#0a0f2a"></a-sky>
+
+  <!-- ΚΑΜΕΡΑ -->
+  <a-entity position="0 2 6">
+    <a-camera></a-camera>
+  </a-entity>
+
+  <!-- ΤΟ ΟΝΟΜΑ ΣΟΥ -->
+  <a-entity position="0 3 -4"
+            text="value: kyriakos; align: center; width: 6; color: white">
+  </a-entity>
+
+  <!-- RUBIK -->
+  <a-entity id="rubikRoot"
+            position="0 1.6 0"
+            rubik-cube
+            rubik-mouse>
+  </a-entity>
+
+<script>
+/* ================= RUBIK CUBE ================= */
+
+AFRAME.registerComponent('rubik-cube', {
+  init() {
+    this.busy = false;
+    this.cubelets = [];
+    const s = 0.6;
+    const gap = 0.03;
+    const step = s + gap;
+
+    for (let x=-1; x<=1; x++)
+    for (let y=-1; y<=1; y++)
+    for (let z=-1; z<=1; z++) {
+      const e = document.createElement('a-box');
+      e.setAttribute('depth', s);
+      e.setAttribute('height', s);
+      e.setAttribute('width', s);
+      e.setAttribute('color', '#111');
+      e.setAttribute('position', `${x*step} ${y*step} ${z*step}`);
+      this.el.appendChild(e);
+      this.cubelets.push({el:e, coord:{x,y,z}});
+    }
+  },
+
+  turn(axis, layer, dir) {
+    if (this.busy) return;
+    this.busy = true;
+
+    const pivot = new THREE.Group();
+    this.el.object3D.add(pivot);
+
+    const selected = this.cubelets.filter(c => c.coord[axis] === layer);
+    selected.forEach(c => pivot.attach(c.el.object3D));
+
+    const angle = dir * Math.PI/2;
+    pivot.rotateOnAxis(
+      axis === 'x' ? new THREE.Vector3(1,0,0)
+      : axis === 'y' ? new THREE.Vector3(0,1,0)
+      : new THREE.Vector3(0,0,1),
+      angle
+    );
+
+    setTimeout(() => {
+      selected.forEach(c => {
+        this.el.object3D.attach(c.el.object3D);
+        const {x,y,z} = c.coord;
+        if (axis === 'x') c.coord = {x, y:-dir*z, z:dir*y};
+        if (axis === 'y') c.coord = {x:dir*z, y, z:-dir*x};
+        if (axis === 'z') c.coord = {x:-dir*y, y:dir*x, z};
+      });
+      this.el.object3D.remove(pivot);
+      this.busy = false;
+    }, 200);
+  },
+
+  reset() {
+    location.reload();
+  },
+
+  scramble(n) {
+    const moves = ['x','y','z'];
+    for (let i=0;i<n;i++) {
+      this.turn(
+        moves[Math.floor(Math.random()*3)],
+        [-1,0,1][Math.floor(Math.random()*3)],
+        Math.random()<0.5?1:-1
+      );
+    }
+  }
+});
+
+/* ================= MOUSE CONTROL ================= */
+
+AFRAME.registerComponent('rubik-mouse', {
+  init() {
+    this.rubik = this.el.components['rubik-cube'];
+    this.down = false;
+    this.start = {x:0,y:0};
+    this.face = null;
+
+    this.el.sceneEl.addEventListener('mousedown', e=>{
+      if (!e.detail.intersection) return;
+      this.down = true;
+      this.face = e.detail.intersection.face.normal;
+      this.start.x = e.clientX;
+      this.start.y = e.clientY;
+    });
+
+    this.el.sceneEl.addEventListener('mouseup', e=>{
+      if (!this.down) return;
+      const dx = e.clientX - this.start.x;
+      const dy = e.clientY - this.start.y;
+
+      let axis='y', layer=1, dir=dx>0?1:-1;
+      if (Math.abs(dy) > Math.abs(dx)) dir = dy>0?1:-1;
+
+      this.rubik.turn(axis, layer, dir);
+      this.down = false;
+    });
+  }
+});
+</script>
+
+</a-scene>
+</body>
+</html>
